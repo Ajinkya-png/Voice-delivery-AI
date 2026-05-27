@@ -1,5 +1,13 @@
 # Sample Output — What the System Actually Returns
 
+## Demo
+
+[Watch the full demo video](assets/solution.mp4)
+
+The demo walks through a complete call — customer placing an order, agent handling the conversation, tool calls firing in the background, and the order being confirmed.
+
+---
+
 This file shows real-world examples of what each part of the system returns when it's running. Useful for debugging, demos, or just understanding what's happening under the hood.
 
 ---
