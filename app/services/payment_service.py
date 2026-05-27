@@ -6,12 +6,22 @@ from ..core.config import settings
 
 logger = logging.getLogger(__name__)
 
-if hasattr(settings, 'STRIPE_API_KEY') and settings.STRIPE_API_KEY:
-    stripe.api_key = settings.STRIPE_API_KEY
-    logger.info("✅ Stripe API key configured")
+
+def _resolve_stripe_key() -> str:
+    """Return the best available Stripe secret key.
+    Prefers STRIPE_SECRET_KEY (the .env name), falls back to STRIPE_API_KEY."""
+    key = settings.STRIPE_SECRET_KEY or settings.STRIPE_API_KEY
+    return key or ""
+
+
+_stripe_key = _resolve_stripe_key()
+if _stripe_key and not _stripe_key.startswith("sk_test_mock"):
+    stripe.api_key = _stripe_key
+    logger.info("Stripe API key configured")
 else:
-    logger.warning("❌ Stripe API key not configured - using simulation mode")
-    stripe.api_key = "sk_test_mock_key_for_development"  
+    logger.warning("Stripe API key not configured — payment simulation mode active")
+    stripe.api_key = "sk_test_mock_key_for_development"
+
 
 class PaymentService:
     @staticmethod
@@ -20,7 +30,7 @@ class PaymentService:
         Create a Stripe PaymentIntent with fallback simulation
         """
         try:
-            if not settings.STRIPE_API_KEY or settings.STRIPE_API_KEY.startswith("sk_test_mock"):
+            if not _stripe_key or _stripe_key.startswith("sk_test_mock"):
                 logger.info("💰 Using payment simulation mode")
                 mock_payment_intent = {
                     "id": f"pi_mock_{idempotency_key or 'demo'}",
@@ -131,7 +141,7 @@ class PaymentService:
     def handle_webhook(payload: bytes, sig_header: str, webhook_secret: str) -> Dict[str, Any]:
         """Handle Stripe webhook with simulation support"""
         try:
-            if not settings.STRIPE_API_KEY or settings.STRIPE_API_KEY.startswith("sk_test_mock"):
+            if not _stripe_key or _stripe_key.startswith("sk_test_mock"):
                 logger.info("💰 Simulating webhook processing")
                 return {
                     "success": True, 

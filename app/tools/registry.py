@@ -58,6 +58,8 @@ class ToolRegistry:
 
     async def execute_tool(self, tool_name: str, arguments: Dict[str, Any]):
         """Dynamically import and execute a tool function. Supports both sync and async callables."""
+        import inspect
+
         if tool_name not in self.tool_map:
             raise ValueError(f"Tool {tool_name} not found in registry")
 
@@ -65,13 +67,13 @@ class ToolRegistry:
         module = importlib.import_module(module_path)
         func = getattr(module, func_name)
 
-        if callable(func):
-            result = func(arguments) if not getattr(func, "__code__", None) or func.__code__.co_flags & 0x80 == 0 else None
-            
-            import inspect
-            if inspect.iscoroutinefunction(func):
-                return await func(**arguments) if isinstance(arguments, dict) else await func(arguments)
-            else:
-                return func(**arguments) if isinstance(arguments, dict) else func(arguments)
-        else:
+        if not callable(func):
             raise ValueError(f"Tool {tool_name} is not callable")
+
+        kwargs = arguments if isinstance(arguments, dict) else {}
+        args = () if isinstance(arguments, dict) else (arguments,)
+
+        if inspect.iscoroutinefunction(func):
+            return await func(*args, **kwargs)
+        else:
+            return func(*args, **kwargs)

@@ -9,11 +9,16 @@ logger = logging.getLogger(__name__)
 
 
 async def get_customer_profile(phone_number: str) -> Dict[str, Any]:
-    """Get customer profile by phone number or create a minimal profile if none exists."""
+    """Get customer profile by phone number, or return a new-customer stub if not found."""
+    db = SessionLocal()
     try:
-        db = SessionLocal()
+        from ..models.database import Customer
 
-        customer = None  
+        customer = (
+            db.query(Customer)
+            .filter(Customer.phone_number == phone_number)
+            .first()
+        )
 
         if customer:
             return {
@@ -21,44 +26,22 @@ async def get_customer_profile(phone_number: str) -> Dict[str, Any]:
                 "name": customer.name,
                 "email": customer.email,
                 "phone_number": customer.phone_number,
-                "addresses": [
-                    {
-                        "id": addr.id,
-                        "address_line1": addr.address_line1,
-                        "city": addr.city,
-                        "state": addr.state,
-                        "zip_code": addr.zip_code,
-                        "is_primary": addr.is_primary
-                    }
-                    for addr in customer.addresses
-                ],
-                "order_history": [
-                    {
-                        "id": order.id,
-                        "restaurant_name": order.restaurant.name,
-                        "total_amount": order.total_amount,
-                        "status": order.status,
-                        "created_at": order.created_at.isoformat()
-                    }
-                    for order in customer.orders.order_by()[:5]
-                ]
+                "addresses": customer.address or [],
+                "preferences": customer.preferences or {},
+                "is_new_customer": False,
             }
         else:
-            new_customer = {
+            return {
                 "id": str(uuid.uuid4()),
                 "phone_number": phone_number,
-                "is_new_customer": True
+                "is_new_customer": True,
             }
-            return new_customer
 
     except Exception as e:
         logger.error(f"Error getting customer profile: {e}")
         return {"error": "Failed to retrieve customer profile"}
     finally:
-        try:
-            db.close()
-        except Exception:
-            pass
+        db.close()
 
 
 async def search_menu(restaurant_id: str = None, query: str = "", filters: Dict = None) -> List[Dict]:

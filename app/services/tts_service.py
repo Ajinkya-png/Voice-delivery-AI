@@ -1,16 +1,20 @@
+import asyncio
 import logging
 import requests
 from typing import Optional
 from pydub import AudioSegment
 import io
-import audioop  
+import audioop
+
 logger = logging.getLogger(__name__)
+
 
 class TTSService:
     def __init__(self, api_key: str = None):
         from ..core.config import settings
         self.api_key = api_key or settings.ELEVENLABS_API_KEY
-        self.default_voice = getattr(__import__("os"), "environ").get("ELEVENLABS_VOICE_EN", None)
+        # Read voice from settings (populated via .env ELEVENLABS_VOICE_EN)
+        self.default_voice = getattr(settings, "ELEVENLABS_VOICE_EN", None)
 
     def synthesize(self, text: str, voice: Optional[str] = None) -> Optional[bytes]:
         if not self.api_key:
@@ -44,3 +48,9 @@ class TTSService:
         except Exception as e:
             logger.exception(f"ElevenLabs TTS error: {e}")
             return None
+
+    async def text_to_speech(self, text: str, voice: Optional[str] = None) -> bytes:
+        """Async wrapper around synthesize() for use in async contexts."""
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(None, lambda: self.synthesize(text, voice))
+        return result or b""

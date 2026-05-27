@@ -1,14 +1,15 @@
 import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.core.config import settings
+from app.core.database import engine
+from app.models.database import Base
 from app.orchestration.state_manager import StateManager
 from app.routers import orders, voice, agents, analytics, monitoring
 from app.monitoring.prometheus_metrics import register_metrics
-
-print("🚨 ACTUALLY LOADED PUBLIC_BASE_URL =", settings.PUBLIC_BASE_URL)
 
 app = FastAPI(
     title="Food Delivery Voice AI",
@@ -17,16 +18,9 @@ app = FastAPI(
 )
 
 logger = logging.getLogger(__name__)
-logger.info("^^^^^^^^^^^^^^^^ Starting Food Delivery Voice AI backend...")
 
 Instrumentator().instrument(app).expose(app)
 register_metrics(app)
-
-@app.on_event("startup")
-async def startup_event():
-    logger.info("********* Database initialized.*********")
-    logger.info("====== Prometheus metrics ready.=======")
-    logger.info(f"!!!!!! Environment: {settings.ENVIRONMENT}")
 
 app.add_middleware(
     CORSMiddleware,
@@ -42,6 +36,26 @@ app.include_router(agents.router, prefix="/api/v1/agents", tags=["Agents"])
 app.include_router(analytics.router, prefix="/api/v1/analytics", tags=["Analytics"])
 app.include_router(monitoring.router, prefix="/api/v1/monitoring", tags=["Monitoring"])
 
+
+@app.on_event("startup")
+async def startup_event():
+    # Create DB tables if they don't exist yet
+    try:
+        Base.metadata.create_all(bind=engine)
+        logger.info("Database tables created / verified")
+    except Exception as e:
+        logger.error(f"DB table creation failed: {e}")
+
+    # Initialise in-memory session manager + periodic cleanup task
+    await StateManager.initialize()
+    logger.info("StateManager initialised")
+
+    logger.info(f"Environment: {settings.ENVIRONMENT}")
+    logger.info(f"LLM provider: {settings.LLM_PROVIDER} / {settings.LLM_MODEL}")
+    logger.info(f"Public base URL: {settings.PUBLIC_BASE_URL}")
+    logger.info("Startup complete")
+
+
 @app.get("/", tags=["Root"])
 async def root():
     return {
@@ -49,25 +63,7 @@ async def root():
         "environment": settings.ENVIRONMENT,
     }
 
-from fastapi.responses import Response
 
 @app.get("/favicon.ico")
 async def favicon():
     return Response(status_code=204)
-
-
-print("***** REGISTERED ROUTES:*****")
-for route in app.routes:
-    if hasattr(route, "methods"):
-        print("=>", route.path, route.methods)
-    else:
-        print("=>", route.path, "WEBSOCKET")
-
-@app.on_event("startup")
-async def startup_event():
-    await StateManager.initialize()
-    logger.info("<====== StateManager initialized ======>")
-    
-    logger.info("<----- Database initialized. ----->")
-    logger.info("<<<<<<< Prometheus metrics ready. >>>>>>>")
-    logger.info(f"@@@@@@@@@ Environment: @@@@@@@@@ {settings.ENVIRONMENT}")
